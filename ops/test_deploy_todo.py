@@ -47,7 +47,8 @@ class DeploymentTests(unittest.TestCase):
                     return old_image
                 self.fail(f"Unexpected command: {args}")
 
-            def fake_health():
+            def fake_health(service, health_check):
+                self.assertEqual((service, health_check), ("todo-api", deploy.HEALTH_CHECK))
                 result = health_results.pop(0)
                 if result:
                     raise result
@@ -99,6 +100,46 @@ class DeploymentTests(unittest.TestCase):
             health_results[:] = [RuntimeError("unhealthy"), RuntimeError("rollback unhealthy")]
             with self.assertRaisesRegex(RuntimeError, "rollback also failed"):
                 deploy_revision(3, "d" * 40)
+
+    def test_recipe_deploy_targets_only_recipe_service(self):
+        with tempfile.TemporaryDirectory() as directory:
+            commands = []
+            old_image = "sha256:" + "a" * 64
+
+            def extract_archive(archive, destination):
+                for name in deploy.SERVICES["recipe"]["files"]:
+                    (destination / name).write_text("test")
+                (destination / "src").mkdir()
+
+            def fake_output(*args):
+                if args[-4:] == ("config", "--format", "json", "recipe"):
+                    return '{"services":{"recipe":{"image":"organise-recipe-api:local"}}}'
+                if args[-3:] == ("ps", "-q", "recipe"):
+                    return "b" * 64
+                if args[:2] == (deploy.DOCKER, "inspect"):
+                    return old_image
+                self.fail(f"Unexpected command: {args}")
+
+            payload = f"{'c' * 40} 1\n".encode() + b"archive"
+            common = {"MAX_ARCHIVE": 1024, "extract_archive": extract_archive}
+            with mock.patch.object(sys, "argv", ["deploy-todo.py", "recipe"]), \
+                 mock.patch.object(sys, "stdin", io.TextIOWrapper(io.BytesIO(payload))), \
+                 mock.patch.object(deploy, "STATE", Path(directory) / "state"), \
+                 mock.patch.object(deploy.runpy, "run_path", return_value=common), \
+                 mock.patch.object(deploy, "run", side_effect=lambda *args: commands.append(args)), \
+                 mock.patch.object(deploy, "output", side_effect=fake_output), \
+                 mock.patch.object(deploy, "wait_for_health") as health, \
+                 contextlib.redirect_stdout(io.StringIO()):
+                deploy.main()
+            self.assertIn((deploy.DOCKER, "tag", old_image, "organise-recipe-api:previous"), commands)
+            self.assertIn((*deploy.COMPOSE, "up", "-d", "--no-deps", "--force-recreate", "recipe"), commands)
+            self.assertFalse(any("todo-api" in args for args in commands))
+            health.assert_called_once_with("recipe", deploy.RECIPE_HEALTH_CHECK)
+
+    def test_rejects_unknown_service(self):
+        with mock.patch.object(sys, "argv", ["deploy-todo.py", "unknown"]):
+            with self.assertRaisesRegex(ValueError, "allowlisted"):
+                deploy.main()
 
 
 if __name__ == "__main__":
