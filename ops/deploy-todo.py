@@ -41,11 +41,27 @@ RECIPE_HEALTH_CHECK = (
     'req.setTimeout(3000,()=>req.destroy(new Error("Health check timed out")));'
     'req.on("error",e=>{console.error(e.message);process.exitCode=1;});req.end();'
 )
-ONENOTE_HEALTH_CHECK = (
+
+
+def mongo_health_check(default_port):
+    return (
+        'const http=require("http");'
+        f'const req=http.get({{hostname:"127.0.0.1",port:Number(process.env.PORT||{default_port}),path:"/api/health"}},'
+        'r=>{let body="";r.on("data",c=>body+=c);r.on("end",()=>{'
+        'try{if(r.statusCode!==200||JSON.parse(body).ok!==true)process.exitCode=1;}'
+        'catch(e){console.error(e.message);process.exitCode=1;}});});'
+        'req.setTimeout(3000,()=>req.destroy(new Error("Health check timed out")));'
+        'req.on("error",e=>{console.error(e.message);process.exitCode=1;});'
+    )
+
+
+ONENOTE_HEALTH_CHECK = mongo_health_check(4001)
+IMPORTER_HEALTH_CHECK = mongo_health_check(3000)
+FINANCE_HEALTH_CHECK = (
     'const http=require("http");'
-    'const req=http.get({hostname:"127.0.0.1",port:Number(process.env.PORT||4001),path:"/api/health"},'
+    'const req=http.get({hostname:"127.0.0.1",port:Number(process.env.PORT||3000),path:"/getdb"},'
     'r=>{let body="";r.on("data",c=>body+=c);r.on("end",()=>{'
-    'try{if(r.statusCode!==200||JSON.parse(body).ok!==true)process.exitCode=1;}'
+    'try{if(r.statusCode!==200||!Array.isArray(JSON.parse(body)))process.exitCode=1;}'
     'catch(e){console.error(e.message);process.exitCode=1;}});});'
     'req.setTimeout(3000,()=>req.destroy(new Error("Health check timed out")));'
     'req.on("error",e=>{console.error(e.message);process.exitCode=1;});'
@@ -67,6 +83,19 @@ SERVICES = {
         "previous": "organise-onenote-api:previous",
         "files": ("Dockerfile", ".dockerignore", "package.json", "package-lock.json", "server.js"),
         "directories": (), "health": ONENOTE_HEALTH_CHECK,
+    },
+    "importer": {
+        "service": "onenote-importer", "image": "organise-onenote-importer:local",
+        "previous": "organise-onenote-importer:previous",
+        "files": ("Dockerfile", ".dockerignore", "package.json", "package-lock.json",
+                  "server.js", "index.html", "script.js", "graph-client.js"),
+        "directories": (), "health": IMPORTER_HEALTH_CHECK,
+    },
+    "finance": {
+        "service": "finance-api", "image": "organise-finance-api:local",
+        "previous": "organise-finance-api:previous",
+        "files": ("Dockerfile", ".dockerignore", "package.json", "package-lock.json", "app.js"),
+        "directories": (), "health": FINANCE_HEALTH_CHECK,
     },
 }
 
