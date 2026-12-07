@@ -41,6 +41,15 @@ RECIPE_HEALTH_CHECK = (
     'req.setTimeout(3000,()=>req.destroy(new Error("Health check timed out")));'
     'req.on("error",e=>{console.error(e.message);process.exitCode=1;});req.end();'
 )
+ONENOTE_HEALTH_CHECK = (
+    'const http=require("http");'
+    'const req=http.get({hostname:"127.0.0.1",port:Number(process.env.PORT||4001),path:"/api/health"},'
+    'r=>{let body="";r.on("data",c=>body+=c);r.on("end",()=>{'
+    'try{if(r.statusCode!==200||JSON.parse(body).ok!==true)process.exitCode=1;}'
+    'catch(e){console.error(e.message);process.exitCode=1;}});});'
+    'req.setTimeout(3000,()=>req.destroy(new Error("Health check timed out")));'
+    'req.on("error",e=>{console.error(e.message);process.exitCode=1;});'
+)
 SERVICES = {
     "todo": {
         "service": "todo-api", "image": IMAGE, "previous": PREVIOUS_IMAGE,
@@ -52,6 +61,12 @@ SERVICES = {
         "previous": "organise-recipe-api:previous",
         "files": ("Dockerfile", ".dockerignore", "package.json", "package-lock.json", "server.js"),
         "directories": ("src",), "health": RECIPE_HEALTH_CHECK,
+    },
+    "onenote": {
+        "service": "onenote-api", "image": "organise-onenote-api:local",
+        "previous": "organise-onenote-api:previous",
+        "files": ("Dockerfile", ".dockerignore", "package.json", "package-lock.json", "server.js"),
+        "directories": (), "health": ONENOTE_HEALTH_CHECK,
     },
 }
 

@@ -42,8 +42,8 @@ to modify its authorized keys, helper, or sudoers rule.
 
 Install `ops/deploy-todo.py` as the root-owned helper. It also uses the
 root-owned client helper `/usr/local/sbin/organise-deploy` for archive
-validation. The helper also supports the separately authorized `recipe`
-service; each SSH key must force its own fixed service argument. It builds a
+validation. The helper also supports the separately authorized `recipe` and
+`onenote` services; each SSH key must force its own fixed service argument. It builds a
 candidate image, saves the currently running image as
 `organise-todo-api:previous`, and recreates only `todo-api` without its
 dependencies. After checking `/health` and the database connection, it records
